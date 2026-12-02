@@ -14,6 +14,10 @@ import java.util.Random;
 public final class GameEngine {
     // 보드 크기: 가로 10칸, 세로 22칸 (맨 위 2줄은 블록이 나타나는 여유 공간)
     public static final int WIDTH = 10, HEIGHT = 22;
+    // 날씨 이름 (GameSnapshot.weather에 그대로 실려 화면과 서버로 전달됩니다)
+    static final String WIND = "wind";
+    static final String QUAKE = "quake";
+    static final String BLACKOUT = "blackout";
     // 바닥에 닿은 뒤 고정되기까지 기다리는 시간(초)
     private static final double LOCK_DELAY = .5;
     // 리플레이 최대 프레임 수, 채우기 아이템이 채우는 칸 수, 한 번 고정할 때 들어오는 방해 줄 최대 수

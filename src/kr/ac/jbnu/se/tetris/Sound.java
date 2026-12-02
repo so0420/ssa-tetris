@@ -29,8 +29,12 @@ public final class Sound {
 
     private final BlockingQueue<String> effects =
             new ArrayBlockingQueue<>(4); // 재생 대기 중인 효과음 이름 (최대 4개)
-    // enabled: 효과음 켜짐, musicEnabled: 배경음 켜짐, playing: 지금 게임이 진행 중인지 (여러 스레드에서 읽으므로 volatile)
-    private volatile boolean enabled = true, musicEnabled = true, playing;
+    private static final System.Logger LOG = System.getLogger(Sound.class.getName());
+
+    // 여러 스레드에서 읽으므로 volatile
+    private volatile boolean effectsEnabled = true; // 효과음 켜짐
+    private volatile boolean musicEnabled = true; // 배경음 켜짐
+    private volatile boolean playing; // 지금 게임이 진행 중인지
 
     /** 효과음 스레드와 음악 스레드를 시작합니다. 데몬 스레드라서 프로그램이 끝나면 함께 종료됩니다. */
     public Sound() {
@@ -47,12 +51,19 @@ public final class Sound {
      * 하므로 이 메서드는 바로 돌아옵니다.
      */
     public void effect(String event) {
-        if (enabled) effects.offer(event); // 큐가 가득 차면 밀려서 늦게 재생하는 대신 그 효과음을 버림
+        if (!effectsEnabled) {
+            return;
+        }
+        // 큐가 가득 차면 밀려서 늦게 재생하는 대신 그 효과음을 버림
+        boolean queued = effects.offer(event);
+        if (!queued) {
+            LOG.log(System.Logger.Level.DEBUG, "효과음 큐가 가득 차서 버림: {0}", event);
+        }
     }
 
-    /** 효과음을 켜거나 끕니다. 끄면 배경음도 함께 멈춥니다(musicLoop 조건 참고). */
+    /** 효과음만 켜거나 끕니다. 배경 음악에는 영향을 주지 않습니다. */
     public void setEnabled(boolean value) {
-        enabled = value;
+        effectsEnabled = value;
     }
 
     /** 배경 음악만 켜거나 끕니다. */
@@ -67,7 +78,7 @@ public final class Sound {
 
     /** 효과음이 켜져 있는지. */
     public boolean enabled() {
-        return enabled;
+        return effectsEnabled;
     }
 
     /** 배경 음악이 켜져 있는지. */
@@ -93,10 +104,12 @@ public final class Sound {
      */
     private void effectLoop() {
         SourceDataLine line = open();
-        while (true) {
+        while (!Thread.currentThread().isInterrupted()) {
             try {
                 String event = effects.take(); // 다음 효과음이 올 때까지 대기
-                if (line == null) continue; // 사운드 장치가 없으면 꺼내기만 하고 버림
+                if (line == null) {
+                    continue; // 사운드 장치가 없으면 꺼내기만 하고 버림
+                }
                 switch (event) {
                     case "clear":
                         write(line, tone(660, 70, .30), tone(880, 110, .30));
@@ -123,21 +136,22 @@ public final class Sound {
                         write(line, tone(294, 35, .16)); // 블록 고정 등 기타
                 }
             } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt(); // 인터럽트 상태를 되살린 뒤 스레드를 끝냄
                 return;
             }
         }
     }
 
     /**
-     * 음악 스레드 본체. 게임이 진행 중이고 소리가 켜져 있으면 MELODY를 한 음씩 끝없이 반복 재생합니다. 조건이 맞지 않으면 0.08초씩 쉬면서 기다리고, 다시
+     * 음악 스레드 본체. 게임이 진행 중이고 배경 음악이 켜져 있으면 MELODY를 한 음씩 끝없이 반복 재생합니다. 조건이 맞지 않으면 0.08초씩 쉬면서 기다리고, 다시
      * 켜지면 멈췄던 음부터 이어서 재생합니다.
      */
     private void musicLoop() {
         SourceDataLine line = open();
         int note = 0; // 다음에 연주할 음의 번호 (계속 증가, 나머지 연산으로 반복)
-        while (true) {
+        while (!Thread.currentThread().isInterrupted()) {
             try {
-                if (line == null || !enabled || !musicEnabled || !playing) {
+                if (line == null || !musicEnabled || !playing) {
                     Thread.sleep(80);
                     continue;
                 }
@@ -150,6 +164,7 @@ public final class Sound {
                                 ? new short[(int) (RATE * millis / 1000)]
                                 : tone(step[0], millis, .09));
             } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt(); // 인터럽트 상태를 되살린 뒤 스레드를 끝냄
                 return;
             }
         }
@@ -161,15 +176,18 @@ public final class Sound {
      */
     private static void write(SourceDataLine line, short[]... parts) {
         int length = 0;
-        for (short[] part : parts) length += part.length;
+        for (short[] part : parts) {
+            length += part.length;
+        }
         byte[] bytes = new byte[length * 2];
         int at = 0;
         // 리틀 엔디언: 하위 바이트를 먼저, 상위 바이트를 나중에 저장
-        for (short[] part : parts)
+        for (short[] part : parts) {
             for (short sample : part) {
                 bytes[at++] = (byte) sample;
                 bytes[at++] = (byte) (sample >> 8);
             }
+        }
         line.write(bytes, 0, bytes.length);
     }
 

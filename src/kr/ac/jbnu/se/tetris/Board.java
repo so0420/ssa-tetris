@@ -14,7 +14,21 @@ import javax.swing.JPanel;
  */
 public final class Board extends JPanel {
     // CELL: 칸 하나의 픽셀 크기, LEFT/TOP: 내 보드의 왼쪽 위 위치, DUEL_RIGHT: 2인 대전에서 오른쪽(2P) 보드의 x 위치
-    private static final int CELL = 24, LEFT = 24, TOP = 22, DUEL_RIGHT = 560;
+    private static final int CELL = 24;
+    private static final int LEFT = 24;
+    private static final int TOP = 22;
+    private static final int DUEL_RIGHT = 560;
+    private static final String FONT = "SansSerif";
+    // NEXT 칸에 그리는 다음 블록 수 (엔진의 미리 보기 큐 5개 중 앞의 4개)
+    private static final int SHOWN_NEXT = 4;
+    // 보드 칸 수는 엔진과 같은 값을 씁니다.
+    private static final int COLS = GameEngine.WIDTH;
+    private static final int ROWS = GameEngine.HEIGHT;
+
+    /** (x, y)가 보드 칸 범위 안인지. */
+    private static boolean inBoard(int x, int y) {
+        return x >= 0 && x < COLS && y >= 0 && y < ROWS;
+    }
 
     /**
      * 폭탄 위치가 클릭되었을 때 호출되는 콜백. player는 0(왼쪽 / 혼자) 또는 1(대전의 오른쪽)이고, x, y는 클릭한 보드 칸 좌표입니다. 폭탄을 실제로
@@ -26,14 +40,17 @@ public final class Board extends JPanel {
 
     private final GameSnapshot[] states = new GameSnapshot[2]; // [0] 내(1P) 화면, [1] 2인 대전의 2P 화면
     private final String[] names = {"나", ""}; // 각 보드 위에 표시할 이름
-    private final String[] overlayTitle = new String[2],
-            overlaySubtitle = new String[2]; // 보드 위에 덮어 띄우는 결과 문구
+    // 보드 위에 덮어 띄우는 결과 문구
+    private final String[] overlayTitle = new String[2];
+    private final String[] overlaySubtitle = new String[2];
     private final List<GameSnapshot> opponents = new ArrayList<>(); // AI 대전, 온라인에서 작게 그릴 상대 보드들
     private final List<String> opponentNames = new ArrayList<>();
-    private boolean unfocused, duel; // unfocused: 창이 비활성화됨, duel: 2인 대전 화면(보드 두 개를 같은 크기로)
-    private int bombPlayer = -1,
-            best = -1; // bombPlayer: 폭탄 위치를 고르는 중인 플레이어(-1 = 없음), best: 이 모드 최고 점수(-1 = 표시 안 함)
-    private String roomInfo = "", bombHint = ""; // roomInfo: 상단 안내 문구, bombHint: 폭탄 사용 안내
+    private boolean unfocused; // 창이 비활성화됨
+    private boolean duel; // 2인 대전 화면(보드 두 개를 같은 크기로)
+    private int bombPlayer = -1; // 폭탄 위치를 고르는 중인 플레이어(-1 = 없음)
+    private int best = -1; // 이 모드 최고 점수(-1 = 표시 안 함)
+    private String roomInfo = ""; // 상단 안내 문구
+    private String bombHint = ""; // 폭탄 사용 안내
     private BombTarget bombAction;
     // 약 0.033초(초당 약 30번)마다 화면을 다시 그립니다. 날씨 애니메이션(지진 흔들림, 바람, 정전 깜빡임)이 계속 움직이게 합니다.
     private final javax.swing.Timer weatherTimer = new javax.swing.Timer(33, e -> repaint());
@@ -61,13 +78,17 @@ public final class Board extends JPanel {
                     /** 폭탄 대기 중일 때 클릭한 픽셀 위치를 보드 칸 좌표로 바꿔 콜백에 넘깁니다. */
                     @Override
                     public void mouseClicked(MouseEvent e) {
-                        if (bombPlayer < 0 || bombAction == null) return; // 폭탄을 고르는 중이 아니면 무시
+                        if (bombPlayer < 0 || bombAction == null) {
+                            return; // 폭탄을 고르는 중이 아니면 무시
+                        }
                         int left = bombPlayer == 1 ? DUEL_RIGHT : LEFT; // 2P면 오른쪽 보드 기준
-                        int x = Math.floorDiv(e.getX() - left, CELL),
-                                y = Math.floorDiv(e.getY() - TOP, CELL); // 픽셀 → 칸
+                        // 픽셀 → 칸
+                        int x = Math.floorDiv(e.getX() - left, CELL);
+                        int y = Math.floorDiv(e.getY() - TOP, CELL);
                         // 보드 안을 클릭했고 폭탄이 실제로 놓였으면 대기 상태를 끝냄 (실패하면 계속 고를 수 있음)
-                        if (x >= 0 && x < 10 && y >= 0 && y < 22 && bombAction.at(bombPlayer, x, y))
+                        if (inBoard(x, y) && bombAction.at(bombPlayer, x, y)) {
                             bombPlayer = -1;
+                        }
                         repaint();
                     }
                 });
@@ -214,7 +235,7 @@ public final class Board extends JPanel {
         Graphics2D scene = (Graphics2D) g.create(); // 흔들림(translate)이 다른 그림에 영향을 주지 않도록 복사본에 그림
 
         // 지진 중에는 게임판을 그리는 위치를 조금씩 바꿉니다.
-        if ("quake".equals(s.weather) && !s.paused && !s.dead && !s.completed) {
+        if (GameEngine.QUAKE.equals(s.weather) && !s.paused && !s.dead && !s.completed) {
 
             double seconds = System.nanoTime() / 1_000_000_000.0;
             double strength = size / 8.0; // 흔들림 폭: 칸 크기의 1/8
@@ -228,10 +249,10 @@ public final class Board extends JPanel {
 
         // 게임판 테두리(배경)
         scene.setColor(new Color(34, 47, 70));
-        scene.fillRoundRect(left - 4, top - 4, size * 10 + 8, size * 22 + 8, 8, 8);
+        scene.fillRoundRect(left - 4, top - 4, size * COLS + 8, size * ROWS + 8, 8, 8);
 
         // 정전 중에는 쌓인 블록을 숨깁니다.
-        boolean blackout = "blackout".equals(s.weather);
+        boolean blackout = GameEngine.BLACKOUT.equals(s.weather);
 
         // 1.3초 주기: 0.3초 표시 + 1초 숨김
         long phase = Math.floorMod(System.nanoTime() / 1_000_000L, 1300L);
@@ -239,42 +260,9 @@ public final class Board extends JPanel {
         // 평소에는 표시하고, 정전 중에는 잠깐씩만 표시합니다.
         boolean showStack = !blackout || phase < 300L;
 
-        for (int row = 0; row < 22; row++) {
-            for (int col = 0; col < 10; col++) {
-                int at = row * 10 + col; // board 문자열은 한 줄(10칸)씩 이어 붙인 형태
-
-                char kind = ' ';
-
-                // 정전이 아닐 때만 실제 블록 정보를 가져옵니다.
-                if (showStack && at < s.board.length()) {
-                    kind = s.board.charAt(at);
-                }
-                cell(scene, left + col * size, top + row * size, size, kind, 1);
-            }
-        }
-
+        drawStack(scene, s, left, top, size, showStack);
         if (!s.dead) {
-
-            // 정전이 아닐 때만 착지 예상 위치를 표시합니다.
-            if (!blackout) {
-                for (String part : s.ghost.split(";")) {
-                    drawCoord(scene, part, left, top, size, .27f); // 반투명하게
-                }
-            }
-
-            // 현재 조작하는 블록은 정전 중에도 표시합니다.
-            for (String part : s.active.split(";")) {
-                drawCoord(
-                        scene,
-                        s.doubleActive
-                                ? part.toLowerCase(
-                                        java.util.Locale.ROOT) // 2배 아이템이 켜져 있으면 소문자로 바꿔 금색 테두리로 그림
-                                : part,
-                        left,
-                        top,
-                        size,
-                        1);
-            }
+            drawPieces(scene, s, left, top, size, blackout);
         }
 
         drawWind(scene, s, left, top, size);
@@ -283,16 +271,46 @@ public final class Board extends JPanel {
         scene.dispose();
     }
 
+    /** 쌓인 블록을 한 칸씩 그립니다. showStack이 false면(정전 중 숨김 구간) 모든 칸을 빈칸으로 그립니다. */
+    private static void drawStack(
+            Graphics2D g, GameSnapshot s, int left, int top, int size, boolean showStack) {
+        for (int row = 0; row < ROWS; row++) {
+            for (int col = 0; col < COLS; col++) {
+                int at = row * COLS + col; // board 문자열은 한 줄(10칸)씩 이어 붙인 형태
+                char kind = ' ';
+                if (showStack && at < s.board.length()) {
+                    kind = s.board.charAt(at);
+                }
+                cell(g, left + col * size, top + row * size, size, kind, 1);
+            }
+        }
+    }
+
+    /** 고스트(착지 예상 위치)와 현재 블록을 그립니다. 정전 중에는 고스트를 숨기고 현재 블록만 그립니다. */
+    private static void drawPieces(
+            Graphics2D g, GameSnapshot s, int left, int top, int size, boolean blackout) {
+        if (!blackout) {
+            for (String part : s.ghost.split(";")) {
+                drawCoord(g, part, left, top, size, .27f); // 반투명하게
+            }
+        }
+        for (String part : s.active.split(";")) {
+            // 2배 아이템이 켜져 있으면 소문자로 바꿔 금색 테두리로 그림
+            String shown = s.doubleActive ? part.toLowerCase(java.util.Locale.ROOT) : part;
+            drawCoord(g, shown, left, top, size, 1);
+        }
+    }
+
     /** 강풍 효과: 게임판 위로 반투명한 사선 18개가 시간에 따라 오른쪽으로 흘러가게 그립니다. 선마다 길이와 속도를 조금씩 다르게 해서 자연스럽게 보이게 합니다. */
     private static void drawWind(Graphics2D g, GameSnapshot s, int left, int top, int size) {
 
         // 강풍이 아니거나 게임이 멈춘 상태이면 그리지 않습니다.
-        if (!"wind".equals(s.weather) || s.paused || s.dead || s.completed) {
+        if (!GameEngine.WIND.equals(s.weather) || s.paused || s.dead || s.completed) {
             return;
         }
 
-        int width = size * 10;
-        int height = size * 22;
+        int width = size * COLS;
+        int height = size * ROWS;
 
         // 바람 효과 전용 그래픽을 만듭니다.
         Graphics2D wind = (Graphics2D) g.create();
@@ -310,7 +328,7 @@ public final class Board extends JPanel {
 
         for (int i = 0; i < 18; i++) {
             int length = size * (2 + i % 3); // 선 길이: 2~4칸
-            double speed = size * (8 + i % 4); // 이동 속도: 초당 8~11칸
+            double speed = (double) size * (8 + i % 4); // 이동 속도: 초당 8~11칸
 
             // 시간이 지날수록 선이 오른쪽으로 이동합니다. (판 너비를 넘으면 나머지 연산으로 왼쪽에서 다시 나타남)
             int x = left + (int) ((seconds * speed + i * 47) % (width + length)) - length;
@@ -327,14 +345,14 @@ public final class Board extends JPanel {
     /** 정전 효과: 게임판 전체를 어둡게 덮고(어두운 정도가 천천히 출렁임), 주황색 테두리를 그립니다. */
     private static void drawBlackout(Graphics2D g, GameSnapshot s, int left, int top, int size) {
 
-        if (!"blackout".equals(s.weather) || s.paused || s.dead || s.completed) {
+        if (!GameEngine.BLACKOUT.equals(s.weather) || s.paused || s.dead || s.completed) {
             return;
         }
 
         Graphics2D dark = (Graphics2D) g.create();
 
-        int width = size * 10;
-        int height = size * 22;
+        int width = size * COLS;
+        int height = size * ROWS;
 
         double seconds = System.nanoTime() / 1_000_000_000.0;
 
@@ -359,14 +377,21 @@ public final class Board extends JPanel {
     private static void preview(Graphics2D g, char kind, int left, int top, int size) {
         Shape shape = new Shape();
         Tetrominoes type = Tetrominoes.NoShape;
-        for (Tetrominoes candidate : Tetrominoes.values())
-            if (GameEngine.symbol(candidate) == kind) type = candidate; // 문자 → 블록 종류
-        if (type == Tetrominoes.NoShape) return;
+        for (Tetrominoes candidate : Tetrominoes.values()) {
+            if (GameEngine.symbol(candidate) == kind) {
+                type = candidate; // 문자 → 블록 종류
+            }
+        }
+        if (type == Tetrominoes.NoShape) {
+            return;
+        }
         shape.setShape(type);
         // Shape의 y는 위쪽이 +이므로 -y가 화면의 행 방향. 가장 위 칸이 top에 오도록 최소값을 구함
         int minY = Integer.MAX_VALUE;
-        for (int i = 0; i < 4; i++) minY = Math.min(minY, -shape.y(i));
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 4; i++) {
+            minY = Math.min(minY, -shape.y(i));
+        }
+        for (int i = 0; i < 4; i++) {
             cell(
                     g,
                     left + (shape.x(i) - shape.minX()) * size,
@@ -374,19 +399,25 @@ public final class Board extends JPanel {
                     size,
                     kind,
                     1);
+        }
     }
 
     /** "x:y:종류" 형식의 칸 하나(스냅샷의 active / ghost 조각)를 해석해서 그립니다. 형식이 잘못되었거나 보드 밖이면 그리지 않습니다. */
     private static void drawCoord(
             Graphics2D g, String part, int left, int top, int size, float alpha) {
         String[] split = part.split(":");
-        if (split.length != 3) return;
+        if (split.length != 3) {
+            return;
+        }
         try {
-            int x = Integer.parseInt(split[0]), y = Integer.parseInt(split[1]);
-            if (x >= 0 && x < 10 && y >= 0 && y < 22)
+            int x = Integer.parseInt(split[0]);
+            int y = Integer.parseInt(split[1]);
+            if (inBoard(x, y)) {
                 cell(g, left + x * size, top + y * size, size, split[2].charAt(0), alpha);
+            }
         } catch (NumberFormatException ignored) {
-        } // 잘못된 데이터는 조용히 무시
+            // 잘못된 데이터는 그리지 않고 넘어갑니다.
+        }
     }
 
     /**
@@ -396,11 +427,12 @@ public final class Board extends JPanel {
      */
     private void panel(Graphics2D g, GameSnapshot state, int left, int player) {
         board(g, state, left, TOP, CELL);
-        int side = left + 268, line = 26; // side: 정보 칸의 x 위치, line: 줄 간격
+        int side = left + 268; // 정보 칸의 x 위치
+        int line = 26; // 줄 간격
         g.setColor(new Color(239, 245, 255));
-        g.setFont(new Font("SansSerif", Font.BOLD, 22));
+        g.setFont(new Font(FONT, Font.BOLD, 22));
         g.drawString(String.format("%,d 점", state.score), side, 52);
-        g.setFont(new Font("SansSerif", Font.PLAIN, 15));
+        g.setFont(new Font(FONT, Font.PLAIN, 15));
         int y = 52 + line + 4; // 다음 글줄을 그릴 y 위치 (한 줄 그릴 때마다 line만큼 내려감)
         g.drawString("레벨 " + state.level + "    제거 " + state.lines + "줄", side, y);
         y += line;
@@ -411,8 +443,9 @@ public final class Board extends JPanel {
         g.drawString("승부값 " + state.metric + " (제거−남은 줄)", side, y);
         y += line;
         String time = "시간 " + state.elapsed + "초";
-        if (state.limit > 0)
+        if (state.limit > 0) {
             time += " · 남은 " + Math.max(0, state.limit - state.elapsed) + "초"; // 미션 모드면 남은 시간도 표시
+        }
         g.drawString(time + (state.pending > 0 ? "   공격 대기 " + state.pending : ""), side, y);
         y += line;
         if (!duel && best >= 0) {
@@ -423,15 +456,7 @@ public final class Board extends JPanel {
         g.drawString("HOLD", side, y + 6);
         g.drawString("NEXT", side + 92, y + 6);
         int previewTop = y + 20;
-        if (!state.hold.isEmpty()) preview(g, state.hold.charAt(0), side + 4, previewTop, 16);
-        if (!state.next.isEmpty())
-            preview(g, state.next.charAt(0), side + 92, previewTop, 16); // 바로 다음 블록: 크게
-        for (int i = 1; i < Math.min(4, state.next.length()); i++) // 그다음 3개: 작게 세로로
-        preview(g, state.next.charAt(i), side + 168, previewTop - 6 + (i - 1) * 40, 8);
-        if (state.next.isEmpty() && state.weather.equals("blackout")) { // 정전 중에는 NEXT 대신 "정전" 표시
-            g.setColor(new Color(250, 194, 107));
-            g.drawString("정전", side + 92, previewTop + 30);
-        }
+        drawPreviews(g, state, side, previewTop);
         y = previewTop + 118;
         g.setColor(new Color(206, 220, 242));
         g.drawString(
@@ -448,12 +473,8 @@ public final class Board extends JPanel {
             y += line;
         }
         if (!state.weather.isEmpty()) {
-            String description =
-                    state.weather.equals("wind")
-                            ? "강풍 · 블록이 흔들립니다"
-                            : state.weather.equals("quake") ? "지진 · 쌓인 블록 이동" : "정전 · 다음 블록 숨김";
             g.setColor(new Color(250, 194, 107));
-            g.drawString(description, side, y);
+            g.drawString(weatherText(state.weather), side, y);
             y += line;
         }
         g.setColor(new Color(175, 195, 222));
@@ -466,12 +487,41 @@ public final class Board extends JPanel {
         overlay(g, state, left, player);
     }
 
+    /** HOLD 블록과 NEXT 블록들을 그립니다. 바로 다음 블록은 크게, 그다음 3개는 작게 세로로 놓습니다. 정전 중에는 NEXT 대신 "정전"을 표시합니다. */
+    private static void drawPreviews(Graphics2D g, GameSnapshot state, int side, int previewTop) {
+        if (!state.hold.isEmpty()) {
+            preview(g, state.hold.charAt(0), side + 4, previewTop, 16);
+        }
+        if (!state.next.isEmpty()) {
+            preview(g, state.next.charAt(0), side + 92, previewTop, 16);
+        }
+        for (int i = 1; i < Math.min(SHOWN_NEXT, state.next.length()); i++) {
+            preview(g, state.next.charAt(i), side + 168, previewTop - 6 + (i - 1) * 40, 8);
+        }
+        if (state.next.isEmpty() && state.weather.equals(GameEngine.BLACKOUT)) {
+            g.setColor(new Color(250, 194, 107));
+            g.drawString("정전", side + 92, previewTop + 30);
+        }
+    }
+
+    /** 날씨 이름에 맞는 설명 문구를 돌려줍니다. */
+    private static String weatherText(String weather) {
+        if (weather.equals(GameEngine.WIND)) {
+            return "강풍 · 블록이 흔들립니다";
+        }
+        if (weather.equals(GameEngine.QUAKE)) {
+            return "지진 · 쌓인 블록 이동";
+        }
+        return "정전 · 다음 블록 숨김";
+    }
+
     /**
      * 보드 가운데에 반투명 상자와 큰 문구를 덮어 그립니다. 우선순위: 창 비활성화 > setOverlay로 지정한 문구 > 일시정지 > 미션 성공 > 게임 오버. 해당
      * 없으면 그리지 않습니다.
      */
     private void overlay(Graphics2D g, GameSnapshot state, int left, int player) {
-        String title = overlayTitle[player], subtitle = overlaySubtitle[player];
+        String title = overlayTitle[player];
+        String subtitle = overlaySubtitle[player];
         if (unfocused) {
             title = "창이 비활성화됨";
             subtitle = "게임 창을 클릭해 조작하세요";
@@ -485,14 +535,18 @@ public final class Board extends JPanel {
             title = "게임 오버";
             subtitle = "";
         }
-        if (title == null) return;
+        if (title == null) {
+            return;
+        }
         g.setColor(new Color(5, 9, 20, 185));
-        g.fillRect(left, TOP + 170, CELL * 10, 160);
+        g.fillRect(left, TOP + 170, CELL * COLS, 160);
         g.setColor(Color.WHITE);
-        g.setFont(new Font("SansSerif", Font.BOLD, 22));
+        g.setFont(new Font(FONT, Font.BOLD, 22));
         g.drawString(title, left + 18, TOP + 235);
-        g.setFont(new Font("SansSerif", Font.PLAIN, 13));
-        if (subtitle != null && !subtitle.isEmpty()) g.drawString(subtitle, left + 18, TOP + 265);
+        g.setFont(new Font(FONT, Font.PLAIN, 13));
+        if (subtitle != null && !subtitle.isEmpty()) {
+            g.drawString(subtitle, left + 18, TOP + 265);
+        }
     }
 
     /**
@@ -506,12 +560,14 @@ public final class Board extends JPanel {
         Graphics2D g = (Graphics2D) graphics.create();
         g.setRenderingHint(
                 RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON); // 모서리를 부드럽게
-        g.setFont(new Font("SansSerif", Font.PLAIN, 15));
+        g.setFont(new Font(FONT, Font.PLAIN, 15));
         g.setColor(new Color(206, 220, 242));
         if (states[0] == null) {
             g.drawString(names[0], LEFT, 16);
             g.drawString("모드를 선택하세요", LEFT + 40, 100);
-            if (unfocused) g.drawString("창이 비활성화됨 · 게임 창을 클릭하세요", LEFT + 40, 130);
+            if (unfocused) {
+                g.drawString("창이 비활성화됨 · 게임 창을 클릭하세요", LEFT + 40, 130);
+            }
             g.dispose();
             return;
         }
@@ -519,16 +575,20 @@ public final class Board extends JPanel {
             g.drawString(names[0] + (roomInfo.isEmpty() ? "" : "  ·  " + roomInfo), LEFT, 16);
             g.drawString(names[1], DUEL_RIGHT, 16);
             panel(g, states[0], LEFT, 0);
-            if (states[1] != null) panel(g, states[1], DUEL_RIGHT, 1);
+            if (states[1] != null) {
+                panel(g, states[1], DUEL_RIGHT, 1);
+            }
             g.dispose();
             return;
         }
         g.drawString(names[0] + (roomInfo.isEmpty() ? "" : "  ·  " + roomInfo), LEFT, 16);
         panel(g, states[0], LEFT, 0);
         for (int i = 0; i < opponents.size() && i < 4; i++) {
-            int ox = 555 + (i % 2) * 250, oy = 28 + (i / 2) * 306; // 2열로 배치: i가 짝수면 왼쪽 열, 홀수면 오른쪽 열
+            // 2열로 배치: i가 짝수면 왼쪽 열, 홀수면 오른쪽 열
+            int ox = 555 + (i % 2) * 250;
+            int oy = 28 + (i / 2) * 306;
             g.setColor(new Color(206, 220, 242));
-            g.setFont(new Font("SansSerif", Font.BOLD, 14));
+            g.setFont(new Font(FONT, Font.BOLD, 14));
             GameSnapshot other = opponents.get(i);
             // 상대 이름 · 승부값 / 점수 (탈락했으면 표시)
             g.drawString(

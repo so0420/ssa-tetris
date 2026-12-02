@@ -78,31 +78,13 @@ public class Shape {
         return m;
     }
 
-    /** 4칸 중 가장 작은 y 값 (가장 아래쪽 칸). */
-    public int minY() {
-        int m = coords[0][1];
-        for (int i = 0; i < 4; i++) {
-            m = Math.min(m, coords[i][1]);
-        }
-        return m;
-    }
-
     /**
      * 90도 회전한 <b>새</b> 블록을 돌려줍니다 (자기 자신은 바꾸지 않음). 각 칸을 (x, y) → (y, -x)로 옮깁니다. y가 위쪽이 +인 좌표계라서
      * 화면에서는 <b>시계 방향</b> 회전입니다. 그래서 GameEngine은 "cw"(시계 방향) 입력에 이 메서드를 씁니다. O 블록은 돌려도 모양이 같으므로 그대로
      * 돌려줍니다.
      */
     public Shape rotateLeft() {
-        if (pieceShape == Tetrominoes.SquareShape) return this;
-
-        Shape result = new Shape();
-        result.pieceShape = pieceShape;
-
-        for (int i = 0; i < 4; ++i) {
-            result.setX(i, y(i));
-            result.setY(i, -x(i));
-        }
-        return result;
+        return rotated(1);
     }
 
     /**
@@ -110,14 +92,23 @@ public class Shape {
      * 회전입니다("ccw" 입력). O 블록은 그대로 돌려줍니다.
      */
     public Shape rotateRight() {
-        if (pieceShape == Tetrominoes.SquareShape) return this;
+        return rotated(-1);
+    }
 
+    /**
+     * 두 회전의 공통 부분입니다. 각 칸을 (x, y) → (sign·y, −sign·x)로 옮긴 새 블록을 만듭니다.
+     *
+     * @param sign 1이면 rotateLeft(), -1이면 rotateRight()
+     */
+    private Shape rotated(int sign) {
+        if (pieceShape == Tetrominoes.SquareShape) {
+            return this;
+        }
         Shape result = new Shape();
         result.pieceShape = pieceShape;
-
         for (int i = 0; i < 4; ++i) {
-            result.setX(i, -y(i));
-            result.setY(i, x(i));
+            result.setX(i, sign * y(i));
+            result.setY(i, -sign * x(i));
         }
         return result;
     }

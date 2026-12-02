@@ -8,11 +8,11 @@ public class Main {
      * 1235} → 1235번 포트로 서버 실행 (포트 생략 시 서버 기본값 1235)
      */
     public static void main(String[] args) throws Exception {
-        if (args.length > 0 && args[0].equals("server"))
-            TetrisServer.main(
-                    args.length > 1
-                            ? new String[] {args[1]}
-                            : new String[0]); // 두 번째 인자(포트)만 서버에 넘김
-        else Tetris.main(args);
+        if (args.length > 0 && args[0].equals("server")) {
+            // 두 번째 인자(포트)만 서버에 넘김
+            TetrisServer.main(args.length > 1 ? new String[] {args[1]} : new String[0]);
+        } else {
+            Tetris.main(args);
+        }
     }
 }

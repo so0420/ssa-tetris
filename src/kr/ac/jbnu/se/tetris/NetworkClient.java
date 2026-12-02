@@ -15,8 +15,10 @@ import java.util.Properties;
  */
 public final class NetworkClient {
     // 네트워크 스레드와 화면(Swing) 스레드가 함께 읽으므로 volatile
-    private volatile String base = "https://server.so4.kr"; // 서버 주소(끝의 / 없이)
-    private volatile String token = "", name = ""; // 세션 토큰과 표시 이름(접속 전에는 빈 문자열)
+    private volatile String base = Protocol.DEFAULT_SERVER; // 서버 주소(끝의 / 없이)
+    // 세션 토큰과 표시 이름(접속 전에는 빈 문자열)
+    private volatile String token = "";
+    private volatile String name = "";
 
     /**
      * 서버 주소를 바꿉니다. http:// 또는 https://로 시작하고 호스트가 있어야 하며, ?쿼리나 #조각은 허용하지 않습니다. 끝에 붙은 /는 지워서 저장합니다.
@@ -24,11 +26,13 @@ public final class NetworkClient {
      */
     public void setBase(String value) {
         String url = value.trim();
-        if (!url.startsWith("http://") && !url.startsWith("https://"))
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
             throw new IllegalArgumentException("http:// 또는 https:// 주소를 입력하세요");
+        }
         URI uri = URI.create(url);
-        if (uri.getHost() == null || uri.getQuery() != null || uri.getFragment() != null)
+        if (uri.getHost() == null || uri.getQuery() != null || uri.getFragment() != null) {
             throw new IllegalArgumentException("올바른 서버 주소를 입력하세요");
+        }
         base = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 
@@ -70,22 +74,27 @@ public final class NetworkClient {
     public Properties call(String command, Map<String, String> fields) throws Exception {
         URI endpoint = URI.create(base + "/api");
         // 비밀번호가 오가는 계정 작업은 HTTPS 주소에서만 보냄(같은 컴퓨터 localhost 테스트는 예외)
-        if ((command.equals("register") || command.equals("login") || command.equals("delete"))
+        if ((command.equals(Protocol.CMD_REGISTER)
+                        || command.equals(Protocol.CMD_LOGIN)
+                        || command.equals(Protocol.CMD_DELETE))
                 && endpoint.getScheme().equals("http")
                 && !endpoint.getHost().equals("localhost")
-                && !endpoint.getHost().equals("127.0.0.1"))
+                && !endpoint.getHost().equals("127.0.0.1")) {
             throw new IllegalArgumentException("계정 작업에는 HTTPS 서버 주소가 필요합니다");
+        }
         // 요청 본문 만들기: 모든 이름과 값은 UTF-8로 URL 인코딩
         StringBuilder form =
                 new StringBuilder("cmd=")
                         .append(URLEncoder.encode(command, StandardCharsets.UTF_8));
-        if (!token.isEmpty())
+        if (!token.isEmpty()) {
             form.append("&token=").append(URLEncoder.encode(token, StandardCharsets.UTF_8));
-        for (Map.Entry<String, String> entry : fields.entrySet())
+        }
+        for (Map.Entry<String, String> entry : fields.entrySet()) {
             form.append('&')
                     .append(URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8))
                     .append('=')
                     .append(URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8));
+        }
         HttpURLConnection connection = (HttpURLConnection) endpoint.toURL().openConnection();
         connection.setConnectTimeout(4000);
         connection.setReadTimeout(6000); // 접속 4초, 응답 6초 넘게 걸리면 실패 처리
@@ -106,8 +115,9 @@ public final class NetworkClient {
         } finally {
             connection.disconnect();
         }
-        if (!Boolean.parseBoolean(response.getProperty("ok", "false")))
+        if (!Boolean.parseBoolean(response.getProperty("ok", "false"))) {
             throw new IllegalArgumentException(response.getProperty("error", "서버 오류"));
+        }
         // 로그인/가입/손님 발급 응답이면 새 세션으로 교체
         if (response.containsKey("token")) {
             token = response.getProperty("token");
