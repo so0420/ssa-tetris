@@ -5,19 +5,24 @@ package kr.ac.jbnu.se.tetris;
  * 바꿉니다. AI와 LOCAL2는 화면(Tetris)에서 고르는 모드이고, 이때 엔진은 VERSUS 모드로 만듭니다.
  */
 public enum GameMode {
-    SOLO("solo"),
-    PRACTICE("practice"),
-    SPIN_PRACTICE("spin_practice"),
-    AI("ai"),
-    LOCAL2("local2"),
-    SPRINT("sprint"),
-    BOMB("bomb"),
-    SCORE("score"),
-    VERSUS("versus");
+    SOLO("solo"), // 혼자 하는 일반 게임 (제한 시간·목표 없음)
+    PRACTICE("practice"), // 튜토리얼: 따라 하기
+    SPIN_PRACTICE("spin_practice"), // 튜토리얼: T-Spin Double 훈련 (중력 없음, 블록 하나로 성공해야 함)
+    AI("ai"), // 화면 전용: AI 대전 (엔진은 VERSUS)
+    LOCAL2("local2"), // 화면 전용: 한 PC 2인 대전 (엔진은 VERSUS)
+    SPRINT("sprint"), // 챕터 1 미션: 120초 안에 10줄 제거
+    BOMB("bomb"), // 챕터 2 미션: 180초 안에 폭탄으로 8칸 제거 (폭탄 2개로 시작)
+    SCORE("score"), // 챕터 3 미션: 180초 안에 3,000점
+    VERSUS("versus"); // 대전 엔진 모드 (AI 대전, 2인 대전, 온라인). 일시정지 불가
 
     // 저장 데이터와 스냅샷에 쓰는 문자열
     private final String key;
 
+    /**
+     * 모드 상수를 만듭니다.
+     *
+     * @param key 저장 데이터와 스냅샷에 쓰는 소문자 문자열
+     */
     GameMode(String key) {
         this.key = key;
     }
@@ -40,6 +45,7 @@ public enum GameMode {
      * @throws IllegalArgumentException 모르는 모드 문자열일 때
      */
     public static GameMode fromKey(String key) {
+        // 모든 모드의 문자열과 차례로 비교하고, 맞는 것이 없으면 예외를 던집니다.
         for (GameMode mode : values()) {
             if (mode.key.equals(key)) {
                 return mode;

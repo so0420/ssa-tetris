@@ -6,8 +6,8 @@ package kr.ac.jbnu.se.tetris;
  */
 public enum Tetrominoes {
     NoShape, // 빈칸 / 블록 없음 (' ')
-    ZShape, // Z 블록 ('Z')
-    SShape, // S 블록 ('S')
+    ZShape, // 이름은 Z지만 화면에는 S 모양으로 그려짐(세로로 서서 나옴) ('Z')
+    SShape, // 이름은 S지만 화면에는 Z 모양으로 그려짐(세로로 서서 나옴) ('S')
     LineShape, // 일자 I 블록 ('I')
     TShape, // T 블록 ('T')
     SquareShape, // 정사각형 O 블록 ('O')
