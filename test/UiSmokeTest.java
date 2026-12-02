@@ -84,17 +84,20 @@ public final class UiSmokeTest {
             Robot robot = new Robot();
             settle(robot, 600);
             tap(robot, KeyEvent.VK_SPACE);
-            if (!frame.isShowing()) throw new AssertionError("window did not open");
-            if (((GameEngine) get("game")).snapshot().pieces == 0)
+            if (!frame.isShowing()) {
+                throw new AssertionError("window did not open");
+            }
+            if (((GameEngine) get("game")).snapshot().pieces == 0) {
                 throw new AssertionError("Space did not hard drop the piece");
+            }
             capture(args[0]);
 
-            Method start = Tetris.class.getDeclaredMethod("startLocal", String.class);
+            Method start = Tetris.class.getDeclaredMethod("startLocal", GameMode.class);
             start.setAccessible(true);
             SwingUtilities.invokeAndWait(
                     () -> {
                         try {
-                            start.invoke(frame, "local2");
+                            start.invoke(frame, GameMode.LOCAL2);
                         } catch (Exception ex) {
                             throw new RuntimeException(ex);
                         }
@@ -110,17 +113,22 @@ public final class UiSmokeTest {
             key(KeyEvent.KEY_RELEASED, KeyEvent.VK_A);
             key(KeyEvent.KEY_RELEASED, KeyEvent.VK_RIGHT);
             settle(robot, 100);
-            if (one.snapshot().active.equals(oneStart) || two.snapshot().active.equals(twoStart))
+            if (one.snapshot().active.equals(oneStart) || two.snapshot().active.equals(twoStart)) {
                 throw new AssertionError("simultaneous held keys did not move both players");
-            if (!one.snapshot().active.startsWith("0:") && !one.snapshot().active.contains(";0:"))
+            }
+            if (!one.snapshot().active.startsWith("0:") && !one.snapshot().active.contains(";0:")) {
                 throw new AssertionError(
                         "held key did not auto-repeat to the wall: " + one.snapshot().active);
+            }
             tap(robot, KeyEvent.VK_SPACE);
             tap(robot, KeyEvent.VK_ENTER);
-            if (one.snapshot().pieces == 0 || two.snapshot().pieces == 0)
+            if (one.snapshot().pieces == 0 || two.snapshot().pieces == 0) {
                 throw new AssertionError("1P Space / 2P Enter did not drop");
+            }
             settle(robot, 200);
-            if (args.length > 1) capture(args[1]);
+            if (args.length > 1) {
+                capture(args[1]);
+            }
             SwingUtilities.invokeAndWait(frame::dispose);
             System.out.println("UiSmokeTest OK");
             System.exit(0);
