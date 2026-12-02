@@ -24,7 +24,9 @@ public final class ServerRulesTest {
 
     private static Properties call(TetrisServer server, String... pairs) throws Exception {
         Map<String, String> fields = new HashMap<>();
-        for (int i = 0; i < pairs.length; i += 2) fields.put(pairs[i], pairs[i + 1]);
+        for (int i = 0; i < pairs.length; i += 2) {
+            fields.put(pairs[i], pairs[i + 1]);
+        }
         try {
             return (Properties) COMMAND.invoke(server, fields);
         } catch (InvocationTargetException ex) {
@@ -37,6 +39,16 @@ public final class ServerRulesTest {
             call(server, pairs);
             throw new AssertionError("invalid request was accepted");
         } catch (IllegalArgumentException expected) {
+        }
+    }
+
+    private static void rejectedWith(TetrisServer server, String message, String... pairs)
+            throws Exception {
+        try {
+            call(server, pairs);
+            throw new AssertionError("invalid request was accepted");
+        } catch (IllegalArgumentException expected) {
+            check(message.equals(expected.getMessage()), "error message: " + expected.getMessage());
         }
     }
 
@@ -53,7 +65,9 @@ public final class ServerRulesTest {
     }
 
     private static void check(boolean value, String message) {
-        if (!value) throw new AssertionError(message);
+        if (!value) {
+            throw new AssertionError(message);
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -62,11 +76,14 @@ public final class ServerRulesTest {
         try {
             TetrisServer server = new TetrisServer(dir.resolve("accounts.properties"));
             Properties[] guests = new Properties[6];
-            for (int i = 0; i < guests.length; i++) guests[i] = call(server, "cmd", "guest");
+            for (int i = 0; i < guests.length; i++) {
+                guests[i] = call(server, "cmd", "guest");
+            }
             String host = guests[0].getProperty("token");
             String code = call(server, "cmd", "create", "token", host).getProperty("room");
-            for (int i = 1; i < 5; i++)
+            for (int i = 1; i < 5; i++) {
                 call(server, "cmd", "join", "token", guests[i].getProperty("token"), "room", code);
+            }
             String observer = guests[5].getProperty("token");
             rejected(server, "cmd", "join", "token", observer, "room", code);
             call(server, "cmd", "spectate", "token", observer, "room", code);
@@ -86,7 +103,9 @@ public final class ServerRulesTest {
             number(first, "lines", 10);
             number(first, "score", 9999);
             char[][] firstBoard = (char[][]) field(first, "board");
-            for (int row = 18; row < 22; row++) firstBoard[row][0] = 'G';
+            for (int row = 18; row < 22; row++) {
+                firstBoard[row][0] = 'G';
+            }
             number(second, "lines", 9);
             number(second, "score", 100);
             ((char[][]) field(second, "board"))[21][0] = 'G';
@@ -152,7 +171,9 @@ public final class ServerRulesTest {
             Method distribute =
                     threeRoom.getClass().getDeclaredMethod("distribute", String.class, int.class);
             distribute.setAccessible(true);
-            for (int i = 0; i < 4; i++) distribute.invoke(threeRoom, t[0], 1);
+            for (int i = 0; i < 4; i++) {
+                distribute.invoke(threeRoom, t[0], 1);
+            }
             check(
                     threeGames.get(t[1]).snapshot().pending == 2
                             && threeGames.get(t[2]).snapshot().pending == 2,
@@ -204,7 +225,7 @@ public final class ServerRulesTest {
                                     "_ip",
                                     "1.1.1.1")
                             .getProperty("token");
-            for (int i = 0; i < 13; i++)
+            for (int i = 0; i < 13; i++) {
                 try {
                     call(
                             rules,
@@ -218,6 +239,7 @@ public final class ServerRulesTest {
                             "6.6.6.6");
                 } catch (IllegalArgumentException ignored) {
                 }
+            }
             rejected(
                     rules,
                     "cmd",
@@ -240,11 +262,119 @@ public final class ServerRulesTest {
                     "1.1.1.1");
             call(rules, "cmd", "logout", "token", member);
             rejected(rules, "cmd", "profile", "token", member);
+
+            // check order inside command: HTTPS, then session, then room, then unknown command
+            String visitor = call(rules, "cmd", "guest").getProperty("token");
+            rejectedWith(rules, "로그인이 필요합니다", "cmd", "profile");
+            rejectedWith(rules, "로그인이 필요합니다", "cmd", "nonsense");
+            rejectedWith(rules, "계정 작업은 HTTPS 주소로만 할 수 있습니다", "cmd", "delete", "_secure", "false");
+            rejectedWith(rules, "방을 찾을 수 없습니다", "cmd", "nonsense", "token", visitor);
+            rejectedWith(
+                    rules, "방을 찾을 수 없습니다", "cmd", "state", "token", visitor, "room", "ZZZZZZZ");
+            rejectedWith(rules, "알 수 없는 요청입니다", "cmd", "nonsense", "token", visitor, "room", three);
+            rejectedWith(rules, "방에 참여하지 않았습니다", "cmd", "state", "token", visitor, "room", three);
+            check(
+                    call(rules, "cmd", "leaderboard").getProperty("ranking").contains("plain_user"),
+                    "leaderboard needs no session");
+
+            // AI room starts at once with the full match time; room codes ignore case
+            String aiRoom = call(rules, "cmd", "ai", "token", visitor).getProperty("room");
+            state =
+                    call(
+                            rules,
+                            "cmd",
+                            "state",
+                            "token",
+                            visitor,
+                            "room",
+                            aiRoom.toLowerCase(java.util.Locale.ROOT));
+            check(
+                    state.getProperty("status").equals("running")
+                            && state.getProperty("type").equals("ai")
+                            && state.getProperty("count").equals("2")
+                            && state.getProperty("seconds").equals("180")
+                            && state.getProperty("p1.name").equals("AI"),
+                    "ai room is running with 180 seconds left");
+            rejectedWith(
+                    rules,
+                    "알 수 없는 조작입니다",
+                    "cmd",
+                    "action",
+                    "token",
+                    visitor,
+                    "room",
+                    aiRoom,
+                    "action",
+                    "pause");
+            for (int i = 0; i < 40; i++) {
+                call(rules, "cmd", "action", "token", visitor, "room", aiRoom, "action", "left");
+            }
+            rejectedWith(
+                    rules,
+                    "조작 속도가 너무 빠릅니다",
+                    "cmd",
+                    "action",
+                    "token",
+                    visitor,
+                    "room",
+                    aiRoom,
+                    "action",
+                    "left");
+
+            // one timer step ends a timed-out match and records it once for the member
+            Method tickRooms = TetrisServer.class.getDeclaredMethod("tickRooms");
+            tickRooms.setAccessible(true);
+            String ranked =
+                    call(
+                                    rules,
+                                    "cmd",
+                                    "login",
+                                    "name",
+                                    "plain_user",
+                                    "password",
+                                    "abcdefgh1",
+                                    "_ip",
+                                    "1.1.1.1")
+                            .getProperty("token");
+            String rankedRoom = call(rules, "cmd", "ai", "token", ranked).getProperty("room");
+            number(((Map<String, Object>) field(rules, "rooms")).get(rankedRoom), "elapsed", 180.0);
+            tickRooms.invoke(rules);
+            tickRooms.invoke(rules);
+            state = call(rules, "cmd", "state", "token", ranked, "room", rankedRoom);
+            check(
+                    state.getProperty("status").equals("ended")
+                            && !state.getProperty("result").isEmpty()
+                            && state.getProperty("seconds").equals("0"),
+                    "timer step finishes the match at the time limit");
+            check(
+                    call(rules, "cmd", "profile", "token", ranked).getProperty("games").equals("1"),
+                    "finished match is recorded once");
+
+            // a room whose tick throws is logged and skipped; rooms after it still advance
+            java.util.logging.Logger serverLog =
+                    java.util.logging.Logger.getLogger(TetrisServer.class.getName());
+            serverLog.setLevel(java.util.logging.Level.OFF);
+            String brokenOwner = call(rules, "cmd", "guest", "_ip", "2.2.2.1").getProperty("token");
+            String healthyOwner =
+                    call(rules, "cmd", "guest", "_ip", "2.2.2.2").getProperty("token");
+            String brokenRoom = call(rules, "cmd", "ai", "token", brokenOwner).getProperty("room");
+            String healthyRoom =
+                    call(rules, "cmd", "ai", "token", healthyOwner).getProperty("room");
+            Map<String, Object> ruleRooms = (Map<String, Object>) field(rules, "rooms");
+            ((Map<String, GameEngine>) field(ruleRooms.get(brokenRoom), "games"))
+                    .put(brokenOwner, null);
+            tickRooms.invoke(rules);
+            check(
+                    (Double) field(ruleRooms.get(healthyRoom), "elapsed") > 0,
+                    "a failing room does not stop the rooms after it");
+            ruleRooms.remove(brokenRoom);
+            serverLog.setLevel(null);
             System.out.println("ServerRulesTest OK");
         } finally {
             try (java.util.stream.Stream<Path> files = Files.walk(dir)) {
-                for (Path p : files.sorted(java.util.Comparator.reverseOrder()).toList())
+                for (Path p : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
                     Files.deleteIfExists(p);
+                }
             }
         }
     }
