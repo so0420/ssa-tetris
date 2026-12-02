@@ -18,7 +18,9 @@ public final class AiBenchmark {
                 GameEngine game = new GameEngine("versus", seed, false);
                 game.setAiControlled(true);
                 for (int piece = 0; piece < 500 && !game.isDead(); piece++) {
-                    if (piece % 8 == 7) game.incoming(2);
+                    if (piece % 8 == 7) {
+                        game.incoming(2);
+                    }
                     long start = System.nanoTime();
                     game.aiMove(variants[v][0], variants[v][1]);
                     nanos += System.nanoTime() - start;
@@ -26,7 +28,9 @@ public final class AiBenchmark {
                     attack += game.drainAttack();
                 }
                 lines += game.snapshot().lines;
-                if (!game.isDead()) survived++;
+                if (!game.isDead()) {
+                    survived++;
+                }
             }
             System.out.printf(
                     "%s | %.1f | %d/%d | %.1f | %.2f%n",
